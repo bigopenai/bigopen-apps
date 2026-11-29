@@ -6,8 +6,7 @@
 #             keeps them.
 #   frontend  nginx serving the BigOpen UI and passing API calls to the backend.
 #
-# Hardware is the COMPOSE_PROFILES setting: auto (default; the BigOpen agent picks the
-# profile for the machine's OS, CPU architecture and GPU), cpu, gpu (NVIDIA CUDA 12),
+# Hardware is the COMPOSE_PROFILES setting: cpu (default), gpu (NVIDIA CUDA 12),
 # cuda13 (NVIDIA CUDA 13, e.g. DGX Spark), amd (ROCm), vulkan or intel. NVIDIA needs the
 # NVIDIA Container Toolkit (or Docker Desktop on Windows); amd, vulkan and intel need
 # Linux with /dev/dri. Every image is multi-arch where upstream publishes it. Docker on macOS cannot reach the Apple GPU, so a Mac
@@ -170,7 +169,7 @@ services:
     labels:
       # Not used by Docker: it only makes the hardware choice a field in the install
       # form. Docker itself reads COMPOSE_PROFILES from the .env file.
-      bigopen.hardware: ${COMPOSE_PROFILES:-auto}
+      bigopen.hardware: ${COMPOSE_PROFILES:-cpu}
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8080
