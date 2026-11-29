@@ -25,6 +25,12 @@ x-backend: &backend
     LLAMA_ARG_UI: "false"
     # Lets the UI reach remote MCP servers (the built-in Exa web search) through this server.
     LLAMA_ARG_UI_MCP_PROXY: "true"
+    # Agent mode in the UI (browser-side tools and MCP servers the browser reaches).
+    LLAMA_ARG_UI_AGENT: "true"
+    # Built-in server tools. The default is read-only: read_file, file_glob_search,
+    # grep_search, get_info. Use "all" to add write_file, edit_file and exec_shell_command,
+    # which change and run things on this machine.
+    LLAMA_ARG_TOOLS: ${LLM_TOOLS-read_file,file_glob_search,grep_search,get_info}
     LLAMA_CACHE: /root/.cache/models
     LLAMA_ARG_CTX_SIZE: ${LLM_CTX_SIZE:-8192}
     LLAMA_ARG_N_PARALLEL: ${LLM_PARALLEL:-1}
