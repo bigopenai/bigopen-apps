@@ -23,6 +23,8 @@ x-backend: &backend
     LLAMA_ARG_HOST: 0.0.0.0
     LLAMA_ARG_PORT: "8080"
     LLAMA_ARG_UI: "false"
+    # Lets the UI reach remote MCP servers (the built-in Exa web search) through this server.
+    LLAMA_ARG_UI_MCP_PROXY: "true"
     LLAMA_CACHE: /root/.cache/models
     LLAMA_ARG_CTX_SIZE: ${LLM_CTX_SIZE:-8192}
     LLAMA_ARG_N_PARALLEL: ${LLM_PARALLEL:-1}
