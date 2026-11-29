@@ -31,6 +31,11 @@ x-backend: &backend
     # grep_search, get_info. Use "all" to add write_file, edit_file and exec_shell_command,
     # which change and run things on this machine.
     LLAMA_ARG_TOOLS: ${LLM_TOOLS-read_file,file_glob_search,grep_search,get_info}
+    # llama-server refuses to start with tools or the MCP proxy on a non-loopback address
+    # unless there is an API key or this is set. The backend is not published: only the
+    # frontend is, so clients reach it through nginx. Set LLM_API_KEY and
+    # LLM_ALLOW_UNAUTHENTICATED_TOOLS=false to require a key instead.
+    LLAMA_ARG_ALLOW_UNAUTHENTICATED_TOOLS: ${LLM_ALLOW_UNAUTHENTICATED_TOOLS:-true}
     LLAMA_CACHE: /root/.cache/models
     LLAMA_ARG_CTX_SIZE: ${LLM_CTX_SIZE:-8192}
     LLAMA_ARG_N_PARALLEL: ${LLM_PARALLEL:-1}
