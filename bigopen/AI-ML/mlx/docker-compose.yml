@@ -1,0 +1,20 @@
+# MLX Server: the BigOpen chat UI for mlx-lm. Apple-Silicon Macs only.
+#
+#   The model server (mlx-lm behind the BigOpen MLX gateway) cannot run in Docker, because Docker on
+#   macOS cannot reach the Apple GPU. `boctl create mlx` runs it on the Mac as a launchd service; the
+#   install page does that for you. This file is only the UI, which passes API calls to the gateway on
+#   the Mac (BACKEND_PORT).
+#
+# Every variable with a default below shows up as a setting in the install form,
+# so keep placeholder text out of comments.
+
+services:
+  frontend:
+    image: ${BIGOPEN_FRONTEND_IMAGE:-ghcr.io/bigopenai/bo-mlx-frontend}:${BIGOPEN_FRONTEND_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://host.docker.internal:${BACKEND_PORT:-8082}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${FRONTEND_PORT:-8083}:80"

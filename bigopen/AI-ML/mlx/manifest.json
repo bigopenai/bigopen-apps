@@ -1,0 +1,10 @@
+{
+  "id": "mlx",
+  "name": "MLX Server",
+  "description": "Apple's MLX (mlx-lm) inference server with the BigOpen chat UI, for a Mac with an Apple-Silicon chip: the model server runs natively on the Mac's Apple GPU and only the UI runs in Docker. Download any MLX model from Hugging Face (mlx-community) in the UI; every model on the server shows up in your dashboard.",
+  "category": "AI-ML",
+  "version": "1.0.0",
+  "application_port": "8083",
+  "license": "MIT",
+  "compose_file": "docker-compose.yml"
+}
