@@ -19,6 +19,8 @@
 
 x-backend: &backend
   restart: unless-stopped
+  # The server tags move with every upstream build: check the registry on each start, so new models load.
+  pull_policy: always
   environment:
     LLAMA_ARG_HOST: 0.0.0.0
     LLAMA_ARG_PORT: "8080"
