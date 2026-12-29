@@ -1,10 +1,14 @@
 # BigOpen Agent: runs your skills' scripts and commands for your BigOpen chat, on this machine.
 #
 #   It has no model of its own: chat sends it a task with a short-lived key, and it asks chat for every
-#   model step. Chat asks you before each command. Commands run inside this container: they cannot see
+#   model step. Chat asks you before a command, except simple ones that only read. Commands run inside this container: they cannot see
 #   the machine's files, but they can use its network.
 #
-# `boctl create bigopen-agent` starts the same container from a terminal; keep the two in step
+#   agent   runs the commands; only the web container and this machine's Docker reach it.
+#   web     the BigOpen chat page on the public address. It asks for a BigOpen API key of the account that installed
+#           the agent and sends it to BigOpen chat only, never to the agent container.
+#
+# `boctl create bigopen-agent` starts the same containers from a terminal; keep the two in step
 # (boctl, agent/cmd/agent_docker.go).
 #
 # Every variable with a default below shows up as a setting in the install form,
@@ -26,8 +30,6 @@ services:
       - 0.0.0.0
       - --port
       - "8081"
-    ports:
-      - "127.0.0.1:8084:8081"
     volumes:
       - work:/work
     extra_hosts:
@@ -38,6 +40,21 @@ services:
       - no-new-privileges:true
     mem_limit: 2g
     pids_limit: 512
+
+  web:
+    image: ghcr.io/bigopenai/bo-inference-frontend:agent
+    container_name: bigopen-agent-web
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://bigopen-agent:8081
+      CHAT_URL: ${CHAT_URL:-https://chat.bigopen.ai}
+      AGENT_DOMAIN: ${AGENT_DOMAIN:-localhost}
+    ports:
+      - "127.0.0.1:8084:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - agent
 
 volumes:
   work:

@@ -1,9 +1,9 @@
 {
   "id": "bigopen-agent",
   "name": "BigOpen Agent",
-  "description": "Runs your skills' scripts and commands for your BigOpen chat on your own machine (x86-64 or ARM64, no GPU needed). It uses the models you already have, asks you in chat before every command, and works in a container that cannot see your files.",
+  "description": "Runs your skills' scripts and commands for your BigOpen chat on your own machine (x86-64 or ARM64, no GPU needed). It uses the models you already have, asks you in chat before a command (except simple ones that only read), and works in a container that cannot see your files.",
   "category": "AI-ML",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "application_port": "8084",
   "license": "MIT",
   "compose_file": "docker-compose.yml",
