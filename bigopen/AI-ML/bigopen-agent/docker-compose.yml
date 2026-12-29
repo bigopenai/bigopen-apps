@@ -16,6 +16,7 @@
 services:
   agent:
     image: ghcr.io/bigopenai/bigopen-agent:latest
+    pull_policy: always # a reinstall gets the newest version
     container_name: bigopen-agent
     restart: unless-stopped
     # AGENT_DOMAIN is this agent's own public address, filled in by the install page: a key made for another agent is refused.
@@ -43,6 +44,7 @@ services:
 
   web:
     image: ghcr.io/bigopenai/bo-inference-frontend:agent
+    pull_policy: always # a reinstall gets the newest version
     container_name: bigopen-agent-web
     restart: unless-stopped
     environment:
