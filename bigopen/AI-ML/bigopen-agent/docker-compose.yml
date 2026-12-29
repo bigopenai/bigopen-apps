@@ -1,13 +1,13 @@
-# BigOpen Agent: models on this machine, and the skills and commands of your BigOpen chat.
+# BigOpen Agent: models on this machine, and the skills and commands of your BigOpen chat. Two containers:
 #
-#   agent    runs your skills' scripts and commands for BigOpen chat. Chat sends it a task with a short-lived key, and it asks
-#            chat for every model step. Chat asks you before a command, except simple ones that only read. Commands run inside
-#            this container: they cannot see the machine's files, but they can use its network.
-#   models   the official llama.cpp server (CPU). Models are downloaded from the page and kept in the .bigopen/models folder in
-#            the user home, the same folder the Llama.cpp Server app uses. The agent container cannot reach it.
-#   starter  asks for one small model when there is none yet, then stops. The page shows its progress.
-#   web      the page on the public address: chat with these models and download more. It opens for the BigOpen account that
-#            installed the agent. Skills and MCP servers work in BigOpen chat, not on this page.
+#   agent  the backend. It runs your skills' scripts and commands for BigOpen chat: chat sends it a task with a short-lived key, and it
+#          asks chat for every model step. Chat asks you before a command, except simple ones that only read. Commands cannot see the
+#          machine's files or the model files, but they can use its network and the model server (also to download or remove a model).
+#          It also runs the llama.cpp server (CPU). Models are downloaded from the page and kept in the .bigopen/models folder in the
+#          user home, the same folder the Llama.cpp Server app uses. The first small model is downloaded at the start when there is
+#          none yet; the progress is in this container's log.
+#   web    the frontend, on the public address: chat with these models and download more. It opens for the BigOpen account that
+#          installed the agent. Skills and MCP servers work in BigOpen chat, not on this page.
 #
 # `boctl create bigopen-agent` starts the same containers from a terminal; keep the two in step
 # (boctl, agent/cmd/agent_docker.go).
@@ -20,9 +20,11 @@ services:
     pull_policy: always # a reinstall gets the newest version
     container_name: bigopen-agent
     restart: unless-stopped
+    # The start script needs root to give the agent's commands a user of their own, without capabilities or access to the models.
+    user: root
     # AGENT_DOMAIN is this agent's own public address, filled in by the install page: a key made for another agent is refused.
     command:
-      - bigopen-agent-server
+      - bigopen-agent-start
       - --managed
       - --agent-id
       - "${AGENT_DOMAIN:-localhost}"
@@ -32,23 +34,8 @@ services:
       - 0.0.0.0
       - --port
       - "8081"
-    volumes:
-      - work:/work
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 2g
-    pids_limit: 512
-
-  models:
-    image: &llama ghcr.io/ggml-org/llama.cpp:server
-    pull_policy: always
-    container_name: bigopen-agent-models
-    restart: unless-stopped
     environment:
+      STARTER_MODEL: ${LLM_STARTER_MODEL-Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M}
       LLAMA_ARG_HOST: 0.0.0.0
       LLAMA_ARG_PORT: "8080"
       LLAMA_CACHE: /root/.cache/models
@@ -58,31 +45,13 @@ services:
       LLAMA_ARG_UI_CONFIG: '{"chatOnly":true}' # no MCP servers or tools on the page
       HF_TOKEN: ${HF_TOKEN:-}
     volumes:
+      - work:/work
       - ${LLM_MODELS_DIR:-${BIGOPEN_USER_HOME:-${HOME}}/.bigopen/models}:/root/.cache/models
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     security_opt:
       - no-new-privileges:true
-    networks: [models]
-
-  starter:
-    image: *llama
-    pull_policy: always
-    container_name: bigopen-agent-starter
-    restart: on-failure:5
-    environment:
-      MODEL: ${LLM_STARTER_MODEL-Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M}
-      URL: http://bigopen-agent-models:8080
-    entrypoint:
-      - sh
-      - -c
-      - |
-        [ -z "$$MODEL" ] && exit 0
-        have=$$(curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "$$URL/v1/models") || exit 1
-        case "$$have" in *'"id"'*) echo "There is a model already"; exit 0;; esac
-        echo "Downloading $$MODEL"
-        curl -fsS "$$URL/models" -H 'Content-Type: application/json' -d "{\"model\":\"$$MODEL\"}"
-    networks: [models]
-    depends_on:
-      - models
+    pids_limit: 2048
 
   web:
     image: ghcr.io/bigopenai/bo-inference-frontend:agent
@@ -91,20 +60,15 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://bigopen-agent:8081
-      MODELS_URL: http://bigopen-agent-models:8080
+      MODELS_URL: http://bigopen-agent:8080
       CHAT_URL: ${CHAT_URL:-https://chat.bigopen.ai}
       AGENT_DOMAIN: ${AGENT_DOMAIN:-localhost}
     ports:
       - "127.0.0.1:8084:80"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    networks: [default, models]
     depends_on:
       - agent
-      - models
-
-networks:
-  models:
 
 volumes:
   work:
