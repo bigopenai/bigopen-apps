@@ -1,0 +1,44 @@
+# BigOpen Agent: runs your skills' scripts and commands for your BigOpen chat, on this machine.
+#
+#   It has no model of its own: chat sends it a task with a short-lived key, and it asks chat for every
+#   model step. Chat asks you before each command. Commands run inside this container: they cannot see
+#   the machine's files, but they can use its network.
+#
+# `boctl create bigopen-agent` starts the same container from a terminal; keep the two in step
+# (boctl, agent/cmd/agent_docker.go).
+#
+# Every variable with a default below shows up as a setting in the install form,
+# so keep placeholder text out of comments. The host port is fixed: the tunnel points at it.
+services:
+  agent:
+    image: ghcr.io/bigopenai/bigopen-agent:latest
+    container_name: bigopen-agent
+    restart: unless-stopped
+    # AGENT_DOMAIN is this agent's own public address, filled in by the install page: a key made for another agent is refused.
+    command:
+      - bigopen-agent-server
+      - --managed
+      - --agent-id
+      - "${AGENT_DOMAIN:-localhost}"
+      - --server-url
+      - "${CHAT_URL:-https://chat.bigopen.ai}/api/v1/agent-task"
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8081"
+    ports:
+      - "127.0.0.1:8084:8081"
+    volumes:
+      - work:/work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    pids_limit: 512
+
+volumes:
+  work:
+    name: bigopen-agent-work
