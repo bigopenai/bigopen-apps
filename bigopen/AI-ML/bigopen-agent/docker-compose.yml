@@ -3,72 +3,101 @@
 #   agent  the backend. It runs your skills' scripts and commands for BigOpen chat: chat sends it a task with a short-lived key, and it
 #          asks chat for every model step. Chat asks you before a command, except simple ones that only read. Commands cannot see the
 #          machine's files or the model files, but they can use its network and the model server (also to download or remove a model).
-#          It also runs the llama.cpp server (CPU). Models are downloaded from the page and kept in the .bigopen/models folder in the
+#          It also runs the llama.cpp server. Models are downloaded from the page and kept in the .bigopen/models folder in the
 #          user home, the same folder the Llama.cpp Server app uses. The first small model is downloaded at the start when there is
 #          none yet; the progress is in this container's log.
 #   web    the frontend, on the public address: chat with these models and download more. It opens for the BigOpen account that
 #          installed the agent. Skills and MCP servers work in BigOpen chat, not on this page.
+#
+# Hardware: COMPOSE_PROFILES=auto lets the BigOpen client on the machine pick the profile. gpu and cuda13 start the NVIDIA image (needs the
+# NVIDIA Container Toolkit, or Docker Desktop on Windows); every other profile runs on the CPU. The first model and the context size are
+# chosen in the container for the machine's GPU, memory and free disk when they are "auto"; its log says what was chosen. Docker on a Mac
+# cannot reach the Apple GPU, so an Apple-Silicon Mac gets the native install instead (boctl create bigopen-agent).
 #
 # `boctl create bigopen-agent` starts the same containers from a terminal; keep the two in step
 # (boctl, agent/cmd/agent_docker.go).
 #
 # Every variable with a default below shows up as a setting in the install form,
 # so keep placeholder text out of comments. The host port is fixed: the tunnel points at it.
+x-agent: &agent
+  pull_policy: always # a reinstall gets the newest version
+  container_name: bigopen-agent
+  restart: unless-stopped
+  # The start script needs root to give the agent's commands a user of their own, without capabilities or access to the models.
+  user: root
+  # AGENT_DOMAIN is this agent's own public address, filled in by the install page: a key made for another agent is refused.
+  command:
+    - bigopen-agent-start
+    - --managed
+    - --agent-id
+    - "${AGENT_DOMAIN:-localhost}"
+    - --server-url
+    - "${CHAT_URL:-https://chat-api.bigopen.ai}/api/v1/agent-task"
+    - --host
+    - 0.0.0.0
+    - --port
+    - "8081"
+  environment:
+    STARTER_MODEL: ${LLM_STARTER_MODEL-auto}
+    LLAMA_ARG_HOST: 0.0.0.0
+    LLAMA_ARG_PORT: "8080"
+    LLAMA_CACHE: /root/.cache/models
+    LLAMA_ARG_CTX_SIZE: ${LLM_CTX_SIZE:-auto}
+    LLAMA_ARG_N_PARALLEL: "1"
+    LLAMA_ARG_MODELS_MAX: "1" # one model in memory at a time
+    LLAMA_ARG_UI_CONFIG: '{"chatOnly":true}' # no MCP servers or tools on the page
+  volumes:
+    - work:/work
+    - ${LLM_MODELS_DIR:-${BIGOPEN_USER_HOME:-${HOME}}/.bigopen/models}:/root/.cache/models
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 2048
+
 services:
   agent:
-    image: ghcr.io/bigopenai/bigopen-agent:latest
-    pull_policy: always # a reinstall gets the newest version
-    container_name: bigopen-agent
-    restart: unless-stopped
-    # The start script needs root to give the agent's commands a user of their own, without capabilities or access to the models.
-    user: root
-    # AGENT_DOMAIN is this agent's own public address, filled in by the install page: a key made for another agent is refused.
-    command:
-      - bigopen-agent-start
-      - --managed
-      - --agent-id
-      - "${AGENT_DOMAIN:-localhost}"
-      - --server-url
-      - "${CHAT_URL:-https://chat.bigopen.ai}/api/v1/agent-task"
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8081"
-    environment:
-      STARTER_MODEL: ${LLM_STARTER_MODEL-Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M}
-      LLAMA_ARG_HOST: 0.0.0.0
-      LLAMA_ARG_PORT: "8080"
-      LLAMA_CACHE: /root/.cache/models
-      LLAMA_ARG_CTX_SIZE: ${LLM_CTX_SIZE:-8192}
-      LLAMA_ARG_N_PARALLEL: "1"
-      LLAMA_ARG_MODELS_MAX: "1" # one model in memory at a time
-      LLAMA_ARG_UI_CONFIG: '{"chatOnly":true}' # no MCP servers or tools on the page
-      HF_TOKEN: ${HF_TOKEN:-}
-    volumes:
-      - work:/work
-      - ${LLM_MODELS_DIR:-${BIGOPEN_USER_HOME:-${HOME}}/.bigopen/models}:/root/.cache/models
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 2048
+    <<: *agent
+    image: ghcr.io/bigopenai/bigopen-agent:${BIGOPEN_AGENT_TAG:-latest}
+    # Every profile the client can pick except the NVIDIA ones; "auto" itself is for a client too old to pick.
+    profiles: ["cpu", "amd", "vulkan", "intel", "auto"]
+
+  agent-gpu:
+    <<: *agent
+    image: ghcr.io/bigopenai/bigopen-agent:${BIGOPEN_AGENT_TAG:-latest}-cuda
+    profiles: ["gpu", "cuda13"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   web:
     image: ghcr.io/bigopenai/bo-inference-frontend:agent
     pull_policy: always # a reinstall gets the newest version
     container_name: bigopen-agent-web
+    labels:
+      # Not used by Docker: it only makes the hardware choice part of the install. Docker reads COMPOSE_PROFILES from the .env file.
+      bigopen.hardware: ${COMPOSE_PROFILES:-auto}
     restart: unless-stopped
     environment:
       BACKEND_URL: http://bigopen-agent:8081
       MODELS_URL: http://bigopen-agent:8080
-      CHAT_URL: ${CHAT_URL:-https://chat.bigopen.ai}
+      CHAT_URL: ${CHAT_URL:-https://chat-api.bigopen.ai}
       AGENT_DOMAIN: ${AGENT_DOMAIN:-localhost}
     ports:
       - "127.0.0.1:8084:80"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      - agent
+      agent:
+        condition: service_started
+        required: false
+      agent-gpu:
+        condition: service_started
+        required: false
 
 volumes:
   work:
